@@ -10,6 +10,17 @@ from http import cookies
 from pathlib import Path
 
 
+# Types a browser may display inline. Never html, svg or xml: they run script on the hub's origin.
+SAFE_INLINE = frozenset({
+    "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp", "image/heic", "image/heif",
+    "video/mp4", "video/webm", "video/quicktime", "video/ogg",
+    "audio/mpeg", "audio/mp4", "audio/ogg", "audio/wav", "audio/webm", "audio/flac",
+    "application/pdf", "text/plain",
+})
+SCRIPTY = frozenset({"text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml",
+                     "text/javascript", "application/javascript"})
+
+
 class Request:
     def __init__(self, method, path, query, body, remote, headers=None, stream=None, length=None):
         self.method = method      # "GET" | "POST"
@@ -41,12 +52,19 @@ class Request:
 
     @staticmethod
     def file(path, download_name=None, inline=False, content_type=None):
+        """Serve a file. Only SAFE_INLINE types ever display inline; script-capable ones go out as opaque downloads."""
         path = Path(path)
-        ctype = content_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        headers = {"Content-Type": ctype, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
-        if download_name:
+        ctype = (content_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream").split(";")[0].strip().lower()
+        if ctype not in SAFE_INLINE:
+            inline = False
+            if ctype in SCRIPTY:
+                ctype = "application/octet-stream"
+        out_type = ctype + "; charset=utf-8" if ctype == "text/plain" else ctype
+        headers = {"Content-Type": out_type, "X-Content-Type-Options": "nosniff",
+                   "Content-Security-Policy": "sandbox", "Cache-Control": "private, no-store"}
+        if download_name or not inline:
             how = "inline" if inline else "attachment"
-            headers["Content-Disposition"] = f"{how}; filename*=UTF-8''{urllib.parse.quote(download_name)}"
+            headers["Content-Disposition"] = f"{how}; filename*=UTF-8''{urllib.parse.quote(download_name or path.name)}"
         return 200, headers, path
 
 

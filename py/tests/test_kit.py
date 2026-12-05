@@ -159,6 +159,38 @@ class FilesTest(unittest.TestCase):
         self.assertIsNone(r.length)
 
 
+class FileResponseTest(unittest.TestCase):
+    def serve(self, name, **kw):
+        return Request.file(Path("/tmp/" + name), download_name=name, **kw)
+
+    def test_file_html_never_inline(self):
+        _, h, _ = self.serve("x.html", inline=True)
+        self.assertTrue(h["Content-Disposition"].startswith("attachment"))
+        self.assertEqual(h["Content-Type"], "application/octet-stream")
+        self.assertEqual(h["Content-Security-Policy"], "sandbox")
+        self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+
+    def test_file_svg_never_inline(self):
+        _, h, _ = self.serve("x.svg", inline=True)
+        self.assertTrue(h["Content-Disposition"].startswith("attachment"))
+        self.assertEqual(h["Content-Type"], "application/octet-stream")
+        self.assertEqual(h["Content-Security-Policy"], "sandbox")
+
+    def test_file_jpeg_inline(self):
+        _, h, _ = self.serve("x.jpg", inline=True)
+        self.assertTrue(h["Content-Disposition"].startswith("inline"))
+        self.assertEqual(h["Content-Type"], "image/jpeg")
+        self.assertEqual(h["Content-Security-Policy"], "sandbox")
+
+    def test_file_text_plain_charset(self):
+        _, h, _ = self.serve("x.txt", inline=True)
+        self.assertEqual(h["Content-Type"], "text/plain; charset=utf-8")
+
+    def test_file_unsafe_inline_without_name_uses_file_name(self):
+        _, h, _ = Request.file(Path("/tmp/x.html"), inline=True)
+        self.assertTrue(h["Content-Disposition"].startswith("attachment; filename*=UTF-8''x.html"))
+
+
 class JobsTest(unittest.TestCase):
     def test_one_at_a_time_and_errors_surface(self):
         job = jobs.Job(status="idle", percent=0)
