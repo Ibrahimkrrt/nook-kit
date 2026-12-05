@@ -1,4 +1,4 @@
-"""Safe file uploads. The hub only accepts JSON, so files arrive base64-encoded.
+"""Safe file uploads. Small files may arrive base64 in JSON; big ones as raw streamed bodies via `nookkit.uploads`.
 
     data, ext = decode_upload(req.body.get("data"), req.str("filename"), DOCUMENTS)
     path = unique_path(folder, f"{period} - {safe_name(stem)}{ext}")
@@ -56,6 +56,22 @@ def safe_name(name, max_len=80):
     name = re.sub(r"[^A-Za-z0-9._ -]+", "_", name)
     name = re.sub(r"\s+", " ", name).strip(" ._") or "file"
     return name[:max_len]
+
+
+def clean_name(name, max_bytes=200):
+    """A safe file name that keeps Unicode: no separators or control chars, capped in UTF-8 bytes, extension kept."""
+    name = unicodedata.normalize("NFC", str(name))
+    name = "".join(" " if c.isspace() else c for c in name if c not in "/\\" and unicodedata.category(c) not in ("Cc", "Cf") or c.isspace())
+    name = re.sub(r"\s+", " ", name).lstrip(". ").rstrip(". ")
+    ext = Path(name).suffix
+    if len(ext.encode()) > 16:
+        ext = ""
+    stem = name[: len(name) - len(ext)] if ext else name
+    room = max_bytes - len(ext.encode())
+    while stem and len(stem.encode()) > room:
+        stem = stem[:-1]
+    out = (stem.rstrip(". ") + ext) if stem else ""
+    return out.strip() or "file"
 
 
 def unique_path(folder, filename):

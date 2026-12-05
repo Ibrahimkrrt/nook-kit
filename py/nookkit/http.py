@@ -1,6 +1,7 @@
 """The request/response contract between the Nook and its apps.
 
 A route is fn(req) -> (status, headers, body). body is bytes, or a Path (streamed by the hub).
+Raw (non-JSON) uploads arrive with req.stream (file-like, .read(n)) and req.length (Content-Length).
 """
 import json
 import mimetypes
@@ -10,13 +11,15 @@ from pathlib import Path
 
 
 class Request:
-    def __init__(self, method, path, query, body, remote, headers=None):
+    def __init__(self, method, path, query, body, remote, headers=None, stream=None, length=None):
         self.method = method      # "GET" | "POST"
         self.path = path          # "/status" (the part after /api/<app>)
         self.query = query        # {"id": "3"}
         self.body = body          # parsed JSON for POST, {} for GET
         self.remote = remote      # True when it comes from another device (a phone)
         self.headers = headers or {}
+        self.stream = stream      # file-like for a raw streamed body, None for JSON requests
+        self.length = length      # Content-Length of a raw body (int), else None
 
     # ---- reading ----
     def cookie(self, name):

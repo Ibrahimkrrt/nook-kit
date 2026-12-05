@@ -138,6 +138,27 @@ class FilesTest(unittest.TestCase):
             self.assertFalse(files.inside(Path(d) / ".." / "x", d))
 
 
+    def test_clean_name_keeps_unicode(self):
+        self.assertEqual(files.clean_name("صورة العيد.jpg"), "صورة العيد.jpg")
+        self.assertEqual(files.clean_name("Février 🎉.png"), "Février 🎉.png")
+
+    def test_clean_name_strips_paths(self):
+        self.assertEqual(files.clean_name("../../etc/passwd"), "etcpasswd")
+        self.assertEqual(files.clean_name("a\\b\x00c.txt"), "abc.txt")
+        self.assertEqual(files.clean_name(".hidden"), "hidden")
+        self.assertEqual(files.clean_name("  "), "file")
+
+    def test_clean_name_byte_cap(self):
+        out = files.clean_name("é" * 300 + ".jpg")
+        self.assertTrue(out.endswith(".jpg"))
+        self.assertLessEqual(len(out.encode()), 200)
+
+    def test_request_stream_defaults(self):
+        r = Request("POST", "/", {}, {}, False)
+        self.assertIsNone(r.stream)
+        self.assertIsNone(r.length)
+
+
 class JobsTest(unittest.TestCase):
     def test_one_at_a_time_and_errors_surface(self):
         job = jobs.Job(status="idle", percent=0)
