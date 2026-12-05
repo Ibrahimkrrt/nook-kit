@@ -1,0 +1,119 @@
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from nookkit import store
+from nookkit.http import Request
+from nookkit.uploads import UploadError, Uploads
+
+
+def body(data, length=None):
+    return Request("POST", "/", {}, {}, False, {}, io.BytesIO(data), len(data) if length is None else length)
+
+
+class UploadsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.db = store.Database(self.tmp / "t.db")
+        self.parts = self.tmp / "parts"
+        self.up = Uploads(self.db, self.parts, min_free=0)
+        self.dest = self.tmp / "out"
+
+    def test_two_pieces_then_finish(self):
+        uid = self.up.start("a.bin", 10)
+        self.assertEqual(self.up.put(body(b"012345"), uid, 0), 6)
+        self.assertEqual(self.up.put(body(b"6789"), uid, 6), 10)
+        path = self.up.finish(uid, self.dest)
+        self.assertEqual(path.read_bytes(), b"0123456789")
+        self.assertTrue(self.up.status(uid)["done"])
+
+    def test_resume_after_short_put(self):
+        uid = self.up.start("a.bin", 6)
+        with self.assertRaises(UploadError):
+            self.up.put(body(b"abc", 6), uid, 0)
+        self.assertEqual(self.up.status(uid)["received"], 3)
+        self.up.put(body(b"def"), uid, 3)
+        self.assertEqual(self.up.finish(uid, self.dest).read_bytes(), b"abcdef")
+
+    def test_wrong_offset(self):
+        uid = self.up.start("a.bin", 10)
+        with self.assertRaises(UploadError):
+            self.up.put(body(b"abc"), uid, 5)
+
+    def test_put_over_size(self):
+        uid = self.up.start("a.bin", 4)
+        with self.assertRaises(UploadError):
+            self.up.put(body(b"abcdef"), uid, 0)
+        self.assertEqual((self.parts / f"{uid}.part").stat().st_size, 0)
+
+    def test_put_short_body(self):
+        uid = self.up.start("a.bin", 4)
+        req = Request("POST", "/", {}, {}, False, {}, io.BytesIO(b"abc"), None)
+        with self.assertRaises(UploadError):
+            self.up.put(req, uid, 0)
+
+    def test_piece_too_big(self):
+        up = Uploads(self.db, self.parts, min_free=0, piece_max=4)
+        uid = up.start("a.bin", 10)
+        with self.assertRaises(UploadError):
+            up.put(body(b"12345"), uid, 0)
+
+    def test_finish_incomplete(self):
+        uid = self.up.start("a.bin", 10)
+        self.up.put(body(b"123"), uid, 0)
+        with self.assertRaises(UploadError):
+            self.up.finish(uid, self.dest)
+
+    def test_finish_unique(self):
+        names = []
+        for _ in range(2):
+            uid = self.up.start("IMG_0001.JPG", 1)
+            self.up.put(body(b"x"), uid, 0)
+            names.append(self.up.finish(uid, self.dest).name)
+        self.assertEqual(names, ["IMG_0001.JPG", "IMG_0001 (2).JPG"])
+
+    def test_finish_name_traversal(self):
+        uid = self.up.start("../../evil.sh", 1)
+        self.up.put(body(b"x"), uid, 0)
+        path = self.up.finish(uid, self.dest)
+        self.assertEqual(path.parent, self.dest)
+        self.assertEqual(path.name, "evil.sh")
+
+    def test_min_free(self):
+        up = Uploads(self.db, self.parts, min_free=10**18)
+        with self.assertRaises(UploadError):
+            up.start("a", 1)
+
+    def test_put_whole(self):
+        data = os.urandom(MB)
+        path = self.up.put_whole(body(data), "big.bin", "phone", self.dest)
+        self.assertEqual(path.read_bytes(), data)
+
+    def test_put_whole_incomplete(self):
+        with self.assertRaises(UploadError):
+            self.up.put_whole(body(b"abcd", 10), "x.bin", "", self.dest)
+        self.assertEqual(self.db.all("SELECT id FROM uploads"), [])
+        self.assertEqual(list(self.parts.glob("*.part")), [])
+
+    def test_cancel(self):
+        uid = self.up.start("a.bin", 3)
+        self.up.cancel(uid)
+        self.assertFalse((self.parts / f"{uid}.part").exists())
+        with self.assertRaises(UploadError):
+            self.up.status(uid)
+
+    def test_zero_byte_file(self):
+        uid = self.up.start("empty.txt", 0)
+        path = self.up.finish(uid, self.dest)
+        self.assertTrue(path.exists())
+        self.assertEqual(path.read_bytes(), b"")
+
+
+MB = 1024 * 1024
+
+if __name__ == "__main__":
+    unittest.main()
