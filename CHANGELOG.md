@@ -7,7 +7,12 @@
 - `nookkit.uploads`: resumable, streamed uploads that are safe to run in parallel, with a disk-space guard.
 - `files.clean_name`: safe file names that keep Unicode letters.
 - Front end: `uploadFile(client, file, {...})` sends a file to an app's upload routes in raw pieces, with
-  progress, abort and retry with back-off.
+  progress, abort and retry with back-off. It can resume an earlier upload (`uploadId`, `onUploadId`), tells the
+  page when it is retrying (`onRetry`), and gives up at once on errors a retry can't fix (400 without an offset, 404, 413, 415).
+- Security: `Request.file` only shows `SAFE_INLINE` types inline; HTML, SVG and XML always download as
+  `application/octet-stream`, and every file response carries `Content-Security-Policy: sandbox`.
+- `files.clean_name` keeps ZWNJ/ZWJ (Persian words, emoji sequences), still drops bidi controls, and never cuts
+  off a name on a dangling combining mark or joiner.
 
 ## 1.7.0 (2026-11-13)
 

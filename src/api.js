@@ -1,15 +1,16 @@
 // Talking to an app's back end. Every app's routes live under /api/<app-id>/.
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = {}) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
 async function handle(r) {
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(data.error || `HTTP ${r.status}`, r.status);
+  if (!r.ok) throw new ApiError(data.error || `HTTP ${r.status}`, r.status, data);
   return data;
 }
 
@@ -55,13 +56,42 @@ function sleep(ms, signal) {
   });
 }
 
-/** Send one File to an app's resumable upload routes, in raw pieces. Resolves with the finish response. */
-export async function uploadFile(client, file, { device = '', onProgress, signal, pieceSize = 8 * 1024 * 1024, retries = 5 } = {}) {
+// A piece the server will never accept, however often we retry: not an offset/incomplete mismatch.
+function isPermanent(err) {
+  if (!(err instanceof ApiError)) return false;
+  if ([404, 413, 415].includes(err.status)) return true;
+  return err.status === 400 && !Number.isFinite(err.data?.received) && !/offset|incomplete/i.test(err.message);
+}
+
+/**
+ * Send one File to an app's resumable upload routes, in raw pieces. Resolves with the finish response.
+ * opts.uploadId: resume that server-side upload (falls back to a fresh one if the server forgot it).
+ * opts.onUploadId(id): called once the upload id is known, so the page can remember it.
+ * opts.onRetry(attempt, err): called before each back-off wait.
+ */
+export async function uploadFile(client, file, { device = '', onProgress, signal, pieceSize = 8 * 1024 * 1024, retries = 5, uploadId, onUploadId, onRetry } = {}) {
   if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
-  const { id } = await client.post('/upload/start', { name: file.name, size: file.size, device }, { signal });
+  let id = null;
   let offset = 0;
+  let finished = false;
+  if (uploadId) {
+    try {
+      const st = await client.get('/upload/status?id=' + encodeURIComponent(uploadId), { signal });
+      id = uploadId;
+      if (Number.isFinite(st.received)) offset = st.received;
+      finished = Boolean(st.done) || offset >= file.size;
+    } catch (err) {
+      if (signal?.aborted || !(err instanceof ApiError) || err.status !== 404) throw err;
+    }
+  }
+  if (id === null) {
+    ({ id } = await client.post('/upload/start', { name: file.name, size: file.size, device }, { signal }));
+    offset = 0;
+  }
+  onUploadId?.(id);
   let failures = 0;
-  onProgress?.(0, file.size);
+  onProgress?.(finished ? file.size : offset, file.size);
+  if (finished) return client.post('/upload/finish', { id }, { signal });
   while (offset < file.size) {
     try {
       const r = await fetch(client.url('/upload/put?id=' + encodeURIComponent(id) + '&offset=' + offset), {
@@ -80,7 +110,8 @@ export async function uploadFile(client, file, { device = '', onProgress, signal
         await client.post('/upload/cancel', { id }).catch(() => {});
         throw err;
       }
-      if (++failures > retries) throw err;
+      if (isPermanent(err) || ++failures > retries) throw err;
+      onRetry?.(failures, err);
       await sleep(1000 * 2 ** (failures - 1), signal).catch(async (e) => {
         await client.post('/upload/cancel', { id }).catch(() => {});
         throw e;
