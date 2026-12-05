@@ -58,10 +58,13 @@ def safe_name(name, max_len=80):
     return name[:max_len]
 
 
+_JOINERS = "\u200c\u200d"  # ZWNJ and ZWJ: Persian words and emoji sequences need them (U+FE0F is Mn, already kept)
+
+
 def clean_name(name, max_bytes=200):
     """A safe file name that keeps Unicode: no separators or control chars, capped in UTF-8 bytes, extension kept."""
     name = unicodedata.normalize("NFC", str(name))
-    name = "".join(" " if c.isspace() else c for c in name if c not in "/\\" and unicodedata.category(c) not in ("Cc", "Cf") or c.isspace())
+    name = "".join(" " if c.isspace() else c for c in name if c.isspace() or (c not in "/\\" and (c in _JOINERS or unicodedata.category(c) not in ("Cc", "Cf"))))
     name = re.sub(r"\s+", " ", name).lstrip(". ").rstrip(". ")
     ext = Path(name).suffix
     if len(ext.encode()) > 16:
@@ -69,6 +72,8 @@ def clean_name(name, max_bytes=200):
     stem = name[: len(name) - len(ext)] if ext else name
     room = max_bytes - len(ext.encode())
     while stem and len(stem.encode()) > room:
+        stem = stem[:-1]
+    while stem and (stem[-1] in _JOINERS or unicodedata.category(stem[-1]) in ("Mn", "Me")):
         stem = stem[:-1]
     out = (stem.rstrip(". ") + ext) if stem else ""
     return out.strip() or "file"

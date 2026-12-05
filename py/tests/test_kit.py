@@ -153,6 +153,18 @@ class FilesTest(unittest.TestCase):
         self.assertTrue(out.endswith(".jpg"))
         self.assertLessEqual(len(out.encode()), 200)
 
+    def test_clean_name_keeps_joiners(self):
+        self.assertEqual(files.clean_name("👨\u200d👩\u200d👧.png"), "👨\u200d👩\u200d👧.png")
+        self.assertEqual(files.clean_name("می\u200cخواهم.txt"), "می\u200cخواهم.txt")
+
+    def test_clean_name_drops_bidi(self):
+        self.assertNotIn("\u202e", files.clean_name("evil\u202egnp.exe"))
+
+    def test_clean_name_cut_leaves_no_dangling_joiner(self):
+        out = files.clean_name("a" * 195 + "\u200d\u200d" + "b" * 50 + ".png", max_bytes=200)
+        self.assertLessEqual(len(out.encode()), 200)
+        self.assertNotIn("\u200d" + ".png", out)
+
     def test_request_stream_defaults(self):
         r = Request("POST", "/", {}, {}, False)
         self.assertIsNone(r.stream)
