@@ -45,8 +45,10 @@
 **Back end:** `api/` is imported as a package, so `routes.py` can split code into siblings
 (`from .rules import classify`). `api/routes.py` exports `ROUTES = {"GET /x": fn, "POST /y": fn}`; `fn(req)` gets a
 `nookkit.http.Request` (`body`, `query`, `headers`, `remote`, `cookie()`, `str()`) and returns
-`req.json(...)`, `req.error(msg, code)` or `req.file(path, …)`. POST bodies are JSON only (CSRF defence),
-so uploads travel base64 (`fileToBase64` ↔ `nookkit.files.decode_upload`).
+`req.json(...)`, `req.error(msg, code)` or `req.file(path, …)`. JSON POST bodies are the default (CSRF defence),
+so small uploads travel base64 (`fileToBase64` ↔ `nookkit.files.decode_upload`). Raw file bodies (any
+Content-Type except form-urlencoded, multipart, text/plain) are streamed to the route as `req.stream` /
+`req.length`; for big files use `nookkit.uploads` (resumable, streamed) with `uploadFile()` on the front end.
 
 **Front end:** a Vite app with `base: '/<id>/'` (from `nookVite`), built to `web/dist`. The Nook serves
 it with SPA fallback; `/assets/*` is cached forever (hashed names).

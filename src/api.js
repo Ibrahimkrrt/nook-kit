@@ -46,6 +46,60 @@ export function fileToBase64(file) {
   });
 }
 
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(signal.reason ?? new DOMException('Aborted', 'AbortError')); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Send one File to an app's resumable upload routes, in raw pieces. Resolves with the finish response. */
+export async function uploadFile(client, file, { device = '', onProgress, signal, pieceSize = 8 * 1024 * 1024, retries = 5 } = {}) {
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  const { id } = await client.post('/upload/start', { name: file.name, size: file.size, device }, { signal });
+  let offset = 0;
+  let failures = 0;
+  onProgress?.(0, file.size);
+  while (offset < file.size) {
+    try {
+      const r = await fetch(client.url('/upload/put?id=' + encodeURIComponent(id) + '&offset=' + offset), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file.slice(offset, offset + pieceSize),
+        signal,
+      });
+      const data = await handle(r);
+      offset = Number.isFinite(data.received) ? data.received : Math.min(offset + pieceSize, file.size);
+      failures = 0;
+      onProgress?.(offset, file.size);
+    } catch (err) {
+      if (signal?.aborted) {
+        await client.post('/upload/cancel', { id }).catch(() => {});
+        throw err;
+      }
+      if (++failures > retries) throw err;
+      await sleep(1000 * 2 ** (failures - 1), signal).catch(async (e) => {
+        await client.post('/upload/cancel', { id }).catch(() => {});
+        throw e;
+      });
+      try {
+        const st = await client.get('/upload/status?id=' + encodeURIComponent(id), { signal });
+        if (Number.isFinite(st.received)) offset = st.received;
+      } catch (e2) {
+        if (signal?.aborted) {
+          await client.post('/upload/cancel', { id }).catch(() => {});
+          throw e2;
+        }
+        // status failed too: the next put will fail or succeed and count against the streak
+      }
+    }
+  }
+  return client.post('/upload/finish', { id }, { signal });
+}
+
 /** localStorage that never throws (private windows, blocked storage…). */
 export const store = {
   get(key, fallback) {

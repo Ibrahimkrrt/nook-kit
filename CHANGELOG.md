@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0 (2026-12-05)
+
+- Raw-body uploads: a route can read a file body as `req.stream` / `req.length` instead of base64 JSON
+  (any Content-Type except form-urlencoded, multipart, text/plain). Needs a hub that accepts raw POSTs.
+- `nookkit.uploads`: resumable, streamed uploads that are safe to run in parallel, with a disk-space guard.
+- `files.clean_name`: safe file names that keep Unicode letters.
+- Front end: `uploadFile(client, file, {...})` sends a file to an app's upload routes in raw pieces, with
+  progress, abort and retry with back-off.
+
 ## 1.7.0 (2026-11-13)
 
 - `llm.ask_json(..., think=True)` lets reasoning models think before answering (slower, much better judgement).

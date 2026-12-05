@@ -19,7 +19,7 @@ export { compose, MOODS, EYES, MOUTHS } from './mascot/sprite.js';
 
 export { spring, ease, rise, pop, stagger, lift, press } from './motion.js';
 export { personaVars, applyPersona, say, partOfDay } from './persona.js';
-export { api, getJSON, postJSON, fileToBase64, store, ApiError } from './api.js';
+export { api, getJSON, postJSON, fileToBase64, uploadFile, store, ApiError } from './api.js';
 export { useTypewriter, useInterval, usePoll, useStoredState, useFlash } from './hooks.js';
 
-export const KIT_VERSION = '1.7.0';
+export const KIT_VERSION = '1.8.0';
