@@ -60,8 +60,9 @@ class Request:
             if ctype in SCRIPTY:
                 ctype = "application/octet-stream"
         out_type = ctype + "; charset=utf-8" if ctype == "text/plain" else ctype
-        headers = {"Content-Type": out_type, "X-Content-Type-Options": "nosniff",
-                   "Content-Security-Policy": "sandbox", "Cache-Control": "private, no-store"}
+        headers = {"Content-Type": out_type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
+        if ctype != "application/pdf":  # Chrome's PDF viewer won't load under sandbox; PDF scripts run in the viewer, not on our origin
+            headers["Content-Security-Policy"] = "sandbox"
         if download_name or not inline:
             how = "inline" if inline else "attachment"
             headers["Content-Disposition"] = f"{how}; filename*=UTF-8''{urllib.parse.quote(download_name or path.name)}"

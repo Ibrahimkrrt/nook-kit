@@ -198,6 +198,12 @@ class FileResponseTest(unittest.TestCase):
         _, h, _ = self.serve("x.txt", inline=True)
         self.assertEqual(h["Content-Type"], "text/plain; charset=utf-8")
 
+    def test_file_pdf_inline_no_sandbox(self):
+        _, h, _ = self.serve("x.pdf", inline=True)
+        self.assertTrue(h["Content-Disposition"].startswith("inline"))
+        self.assertEqual(h["Content-Type"], "application/pdf")
+        self.assertNotIn("Content-Security-Policy", h)
+
     def test_file_unsafe_inline_without_name_uses_file_name(self):
         _, h, _ = Request.file(Path("/tmp/x.html"), inline=True)
         self.assertTrue(h["Content-Disposition"].startswith("attachment; filename*=UTF-8''x.html"))
