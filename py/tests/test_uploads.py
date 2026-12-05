@@ -1,6 +1,7 @@
 import io
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -105,6 +106,57 @@ class UploadsTest(unittest.TestCase):
         self.assertFalse((self.parts / f"{uid}.part").exists())
         with self.assertRaises(UploadError):
             self.up.status(uid)
+
+    def _blocked_put(self, uid):
+        """Start a put on uid whose stream blocks until released; returns (event, thread, errors)."""
+        gate, started = threading.Event(), threading.Event()
+
+        class Slow(io.BytesIO):
+            def read(self, n=-1):
+                started.set()
+                gate.wait(5)
+                return super().read(n)
+
+        req = Request("POST", "/", {}, {}, False, {}, Slow(b"abc"), 3)
+        errors = []
+
+        def run():
+            try:
+                self.up.put(req, uid, 0)
+            except UploadError as e:
+                errors.append(e)
+
+        t = threading.Thread(target=run)
+        t.start()
+        self.assertTrue(started.wait(2))
+        return gate, t, errors
+
+    def test_parallel_puts_do_not_block(self):
+        a, b = self.up.start("a.bin", 3), self.up.start("b.bin", 3)
+        gate, t, errors = self._blocked_put(a)
+        done = threading.Thread(target=lambda: self.up.put(body(b"xyz"), b, 0))
+        done.start()
+        done.join(2)
+        finished = not done.is_alive()
+        gate.set()
+        t.join()
+        self.assertTrue(finished)
+        self.assertEqual(errors, [])
+        self.assertEqual(self.up.status(a)["received"], 3)
+
+    def test_concurrent_put_same_id_refused(self):
+        a = self.up.start("a.bin", 3)
+        gate, t, errors = self._blocked_put(a)
+        try:
+            with self.assertRaises(UploadError):
+                self.up.put(body(b"abc"), a, 0)
+            with self.assertRaises(UploadError):
+                self.up.finish(a, self.dest)
+            with self.assertRaises(UploadError):
+                self.up.cancel(a)
+        finally:
+            gate.set()
+            t.join()
 
     def test_zero_byte_file(self):
         uid = self.up.start("empty.txt", 0)

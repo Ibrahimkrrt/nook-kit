@@ -31,7 +31,8 @@ class Uploads:
         self.min_free = min_free
         self.piece_max = piece_max
         self.parts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()   # bookkeeping only, never held while streaming
+        self._busy = set()              # ids with a piece in flight
         db.ensure("CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, "
                   "received INTEGER NOT NULL DEFAULT 0, device TEXT NOT NULL DEFAULT '', created REAL NOT NULL, done_path TEXT)")
 
@@ -77,6 +78,8 @@ class Uploads:
             raise UploadError("Invalid offset") from None
         with self._lock:
             row = self._row(upload_id)
+            if upload_id in self._busy:
+                raise UploadError("That upload is already sending")
             if row["done_path"] is not None:
                 raise UploadError("Upload already finished")
             if offset != row["received"]:
@@ -87,12 +90,17 @@ class Uploads:
                 raise UploadError("Piece too big")
             if offset + req.length > row["size"]:
                 raise UploadError("Piece goes past the end of the file")
+            self._busy.add(upload_id)
+        written = 0
+        try:
             written = self._write(req, upload_id, offset, req.length)
-            received = offset + written
-            self.db.run("UPDATE uploads SET received = ? WHERE id = ?", (received, upload_id))
-            if written < req.length:
-                raise UploadError("incomplete piece")
-            return received
+        finally:
+            with self._lock:
+                self.db.run("UPDATE uploads SET received = ? WHERE id = ?", (offset + written, upload_id))
+                self._busy.discard(upload_id)
+        if written < req.length:
+            raise UploadError("incomplete piece")
+        return offset + written
 
     def put_whole(self, req, name, device, dest_folder):
         if req.length is None or req.stream is None:
@@ -118,6 +126,8 @@ class Uploads:
     def finish(self, upload_id, dest_folder):
         with self._lock:
             row = self._row(upload_id)
+            if upload_id in self._busy:
+                raise UploadError("That upload is still sending")
             if row["done_path"] is not None:
                 return Path(row["done_path"])
             if row["received"] != row["size"]:
@@ -132,6 +142,9 @@ class Uploads:
             return target
 
     def cancel(self, upload_id):
+        with self._lock:
+            if upload_id in self._busy:
+                raise UploadError("That upload is still sending")
         try:
             self._part(upload_id).unlink()
         except FileNotFoundError:
