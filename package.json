@@ -1,6 +1,6 @@
 {
   "name": "@nook/kit",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "The Nook design system and bricks: tokens, components, motion, pixel mascots, Vite preset, Python back-end bricks and shared Claude Code skills.",
   "type": "module",
   "license": "UNLICENSED",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.3 (2026-12-06)
+
+- Dev proxy talks HTTPS to the Nook, which now has one HTTPS address.
+
 ## 1.8.2 (2026-12-06)
 
 - Mascots with the same name no longer share drawings (sprite cache keyed per mascot).

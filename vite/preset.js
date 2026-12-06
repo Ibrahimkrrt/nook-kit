@@ -15,7 +15,7 @@ import react from '@vitejs/plugin-react';
 
 const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export function nookVite({ id, hub = 'http://127.0.0.1:8765', port, extend = {} } = {}) {
+export function nookVite({ id, hub = 'https://localhost:8765', port, extend = {} } = {}) {
   const devKit = process.env.NOOK_KIT_DEV
     ? path.resolve(process.cwd(), process.env.NOOK_KIT_DEV === '1' ? '../../kit' : process.env.NOOK_KIT_DEV)
     : null;
@@ -38,7 +38,8 @@ export function nookVite({ id, hub = 'http://127.0.0.1:8765', port, extend = {} 
     },
     server: {
       port,
-      proxy: { '/api': { target: hub, changeOrigin: true } },
+      // secure: false because the Nook's HTTPS uses its own local CA, which Node doesn't know
+      proxy: { '/api': { target: hub, changeOrigin: true, secure: false } },
       fs: { allow: [process.cwd(), KIT_ROOT, ...(devKit ? [devKit] : [])] },
     },
     build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },

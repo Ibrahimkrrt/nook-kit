@@ -63,11 +63,11 @@ For anything visual also load the **nook-design** skill.
 | What's installed / why an app doesn't load | `python3 ~/dev/pixel/hub/server/nook.py --check` |
 | Restart after back-end (`api/`, `nookkit`, `nook.py`) changes | `systemctl --user restart nook` |
 | Logs | `journalctl --user -u nook -n 50` |
-| Front-end live reload | `cd <app>/web && npm run dev` → http://localhost:5173/<id>/ (proxies `/api` to the Nook) |
+| Front-end live reload | `cd <app>/web && npm run dev` → http://localhost:5173/<id>/ (proxies `/api` to the Nook over HTTPS) |
 | Publish front end | `cd <app>/web && npm run build` (no restart needed) |
 | Validate a persona | `cd <app>/web && npm run check` |
 | Kit Python tests | `cd ~/dev/pixel/kit && npm test` |
-| Test a server copy without touching the real one | `NOOK_PORT=8799 NOOK_NO_MDNS=1 python3 ~/dev/pixel/hub/server/nook.py` |
+| Test a server copy without touching the real one | `NOOK_PORT=8799 NOOK_NO_MDNS=1 python3 ~/dev/pixel/hub/server/nook.py` (HTTPS only: `curl -k https://localhost:8799/...`; plain `http://` just answers a 308 redirect; Playwright: `ignoreHTTPSErrors: true`) |
 
 Test copies with real-looking data: also set `HOME=<scratch dir>` (copy `~/.config/nook/config.json` there) so
 app databases and files go to the sandbox, never the user's. Stop a test copy **by port**, never by name (a
@@ -98,6 +98,6 @@ HTML drag-and-drop handlers on a plain element inside them.
 
 ## Hub facts worth knowing
 
-- Port 8765, `hub.local` announced over Avahi D-Bus (not `/etc/avahi/hosts`), phone key cookie `hub_key`
-  (SameSite=Lax), config + key in `~/.config/nook/`. Troubleshooting lives in `~/dev/pixel/hub/README.md`:
+- One address: `https://localhost:8765/` (HTTPS only, own CA in `~/.config/nook/tls`; plain http on that port answers a 308 redirect). `hub.local` announced over Avahi D-Bus (not `/etc/avahi/hosts`), phone key cookie `hub_key`
+  (SameSite=Lax; Secure), config + key in `~/.config/nook/`. Troubleshooting lives in `~/dev/pixel/hub/README.md`:
   add new known issues there.
