@@ -31,6 +31,7 @@ For anything visual also load the **nook-design** skill.
    Accounts with private data → `Accounts(db, id, idle_minutes=15)` + `useIdle`/`IdleBadge`/`IdleWarning`
    (inactivity logout, enforced on the server too) + `"lock_on_leave": true` in the manifest and
    `useStillHere` (going back to the Nook home logs the app out).
+   `local_only` (optional, `true` for apps that must never leave this PC): pages and API answer 403 to any other device, even one holding the phone key, and the app is left out of the home screen there.
    Front end: kit components, `api('/api/<id>')`, `usePoll`, `useFlash`, `useToast`, `useConfirm`,
    `useContextMenu` (right-click menus; the same actions must also be reachable from a visible "More" button),
    `usePageMenu` (the screen's items for the page-wide right-click menu; give each area of a screen its own

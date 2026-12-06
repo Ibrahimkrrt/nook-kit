@@ -40,6 +40,7 @@
 - `id`: lowercase; it becomes the URL (`/chomp/`) and API prefix (`/api/chomp/`). Reserved: nook, api, assets, icons, fonts.
 - `lock_on_leave` (optional, `true` for apps with private data): the Nook home logs the app out every time
   it is shown, so going back to the Nook by any means ends the session (kit `leaveApps`).
+- `local_only` (optional, `true` for apps that must never leave this PC): pages and API answer 403 to any other device, even one holding the phone key, and the app is left out of the home screen there.
 - `engine`: the `nookkit` versions the back end works with. A mismatch → the app is skipped, with the reason on the home screen and in `nook.py --check`.
 
 **Back end:** `api/` is imported as a package, so `routes.py` can split code into siblings
