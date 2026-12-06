@@ -46,12 +46,15 @@ export const MOODS = {
   sleep:     { eyes: 'closed', mouth: 'neutral',         particles: 'z' },
 };
 
-const cache = new Map();
+// def object -> Map(`${eyes}|${mouth}` -> composed sprite). Keyed per mascot so same-named mascots never collide.
+const cache = new WeakMap();
 
 /** Compose the final pixel grid for a mascot with a given face, as merged rectangles. */
 export function compose(def, eyes = 'open', mouth = 'smile') {
-  const key = `${def.name || ''}|${eyes}|${mouth}|${def.rows.length}`;
-  if (cache.has(key)) return cache.get(key);
+  let byFace = cache.get(def);
+  if (!byFace) cache.set(def, (byFace = new Map()));
+  const key = `${eyes}|${mouth}`;
+  if (byFace.has(key)) return byFace.get(key);
 
   const grid = def.rows.map((r) => r.split(''));
   const w = Math.max(...def.rows.map((r) => r.length));
@@ -90,6 +93,6 @@ export function compose(def, eyes = 'open', mouth = 'smile') {
     }
   }
   const out = { w, h, rects };
-  cache.set(key, out);
+  byFace.set(key, out);
   return out;
 }

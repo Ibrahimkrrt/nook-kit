@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.2 (2026-12-06)
+
+- Mascots with the same name no longer share drawings (sprite cache keyed per mascot).
+
 ## 1.8.1 (2026-12-06)
 
 - Abandoned uploads are swept: unfinished uploads idle for 3 days and orphan .part files are removed at startup and at most hourly.
