@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1 (2026-12-06)
+
+- Abandoned uploads are swept: unfinished uploads idle for 3 days and orphan .part files are removed at startup and at most hourly.
+
 ## 1.8.0 (2026-12-05)
 
 - Raw-body uploads: a route can read a file body as `req.stream` / `req.length` instead of base64 JSON

@@ -5,6 +5,8 @@
     received = up.put(req, uid, int(req.query["offset"]))  # PUT pieces; resume from up.status(uid)["received"]
     path = up.finish(uid, dest_folder)                    # POST /upload/finish
     path = up.put_whole(req, name, device, dest_folder)   # one raw body, no pieces
+
+Unfinished uploads idle for `stale_after` (default 3 days) are swept at startup and at most hourly on start().
 """
 import os
 import secrets
@@ -25,16 +27,60 @@ class UploadError(ValueError):
 
 
 class Uploads:
-    def __init__(self, db, parts_dir, min_free=2 * GB, piece_max=8 * MB):
+    def __init__(self, db, parts_dir, min_free=2 * GB, piece_max=8 * MB, stale_after=3 * 24 * 3600):
         self.db = db
         self.parts_dir = Path(parts_dir)
         self.min_free = min_free
         self.piece_max = piece_max
+        self.stale_after = stale_after
+        self._last_sweep = 0.0
         self.parts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._lock = threading.Lock()   # bookkeeping only, never held while streaming
         self._busy = set()              # ids with a piece in flight
         db.ensure("CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, "
                   "received INTEGER NOT NULL DEFAULT 0, device TEXT NOT NULL DEFAULT '', created REAL NOT NULL, done_path TEXT)")
+        try:
+            self.sweep()
+        except OSError:
+            pass
+
+    def sweep(self, now=None):
+        """Remove unfinished uploads idle for stale_after seconds and orphan .part files; returns how many."""
+        now = time.time() if now is None else now
+        self._last_sweep = now
+        removed = 0
+        for row in self.db.all("SELECT id, created FROM uploads WHERE done_path IS NULL"):
+            upload_id = row["id"]
+            part = self._part(upload_id)
+            try:
+                last = max(row["created"], part.stat().st_mtime)
+            except FileNotFoundError:
+                last = row["created"]
+            if now - last <= self.stale_after:
+                continue
+            with self._lock:
+                if upload_id in self._busy:
+                    continue
+                try:
+                    part.unlink()
+                except FileNotFoundError:
+                    pass
+                self.db.run("DELETE FROM uploads WHERE id = ? AND done_path IS NULL", (upload_id,))
+            removed += 1
+        for part in self.parts_dir.glob("*.part"):
+            if not part.is_file() or part.is_symlink():
+                continue
+            with self._lock:
+                if self.db.one("SELECT 1 FROM uploads WHERE id = ?", (part.stem,)) is not None:
+                    continue
+                try:
+                    if now - part.stat().st_mtime <= self.stale_after:
+                        continue
+                    part.unlink()
+                except FileNotFoundError:
+                    continue
+            removed += 1
+        return removed
 
     def _part(self, upload_id):
         return self.parts_dir / f"{upload_id}.part"
@@ -50,6 +96,11 @@ class Uploads:
             raise UploadError("Invalid file size")
         if shutil.disk_usage(self.parts_dir).free - size < self.min_free:
             raise UploadError("Not enough free space on the PC")
+        if time.time() - self._last_sweep > 3600:
+            try:
+                self.sweep()
+            except OSError:
+                pass
         upload_id = secrets.token_urlsafe(12)
         self.db.run("INSERT INTO uploads (id, name, size, received, device, created) VALUES (?, ?, ?, 0, ?, ?)",
                     (upload_id, str(name)[:1000], size, str(device)[:60], time.time()))

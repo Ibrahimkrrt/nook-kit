@@ -2,6 +2,7 @@ import io
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -163,6 +164,65 @@ class UploadsTest(unittest.TestCase):
         path = self.up.finish(uid, self.dest)
         self.assertTrue(path.exists())
         self.assertEqual(path.read_bytes(), b"")
+
+    def _age(self, uid, secs):
+        t = time.time() - secs
+        os.utime(self.parts / f"{uid}.part", (t, t))
+        self.db.run("UPDATE uploads SET created = ? WHERE id = ?", (t, uid))
+
+    def test_sweep_removes_stale_unfinished(self):
+        uid = self.up.start("a.bin", 10)
+        self.up.put(body(b"abc"), uid, 0)
+        self.assertEqual(self.up.sweep(now=time.time() + 30 * 86400), 1)
+        self.assertFalse((self.parts / f"{uid}.part").exists())
+        with self.assertRaises(UploadError):
+            self.up.status(uid)
+
+    def test_sweep_keeps_recent(self):
+        uid = self.up.start("a.bin", 10)
+        self.assertEqual(self.up.sweep(now=time.time()), 0)
+        self.assertTrue((self.parts / f"{uid}.part").exists())
+        self.assertEqual(self.up.status(uid)["id"], uid)
+
+    def test_sweep_uses_part_mtime(self):
+        uid = self.up.start("a.bin", 10)
+        self.db.run("UPDATE uploads SET created = ? WHERE id = ?", (time.time() - 10 * 86400, uid))
+        now = time.time()
+        os.utime(self.parts / f"{uid}.part", (now, now))
+        self.assertEqual(self.up.sweep(now=now), 0)
+        self.assertEqual(self.up.status(uid)["id"], uid)
+
+    def test_sweep_keeps_finished(self):
+        uid = self.up.start("a.bin", 3)
+        self.up.put(body(b"abc"), uid, 0)
+        path = self.up.finish(uid, self.dest)
+        self.assertEqual(self.up.sweep(now=time.time() + 30 * 86400), 0)
+        self.assertEqual(self.up.finish(uid, self.dest), path)
+
+    def test_sweep_skips_busy(self):
+        uid = self.up.start("a.bin", 10)
+        self.up._busy.add(uid)
+        self.assertEqual(self.up.sweep(now=time.time() + 30 * 86400), 0)
+        self.assertTrue((self.parts / f"{uid}.part").exists())
+        self.assertEqual(self.up.status(uid)["id"], uid)
+
+    def test_sweep_removes_orphan_parts(self):
+        old = time.time() - 10 * 86400
+        orphan = self.parts / "zzz.part"
+        other = self.parts / "keep.txt"
+        orphan.write_bytes(b"x")
+        other.write_bytes(b"x")
+        for p in (orphan, other):
+            os.utime(p, (old, old))
+        self.assertEqual(self.up.sweep(), 1)
+        self.assertFalse(orphan.exists())
+        self.assertTrue(other.exists())
+
+    def test_init_sweeps(self):
+        uid = self.up.start("a.bin", 10)
+        self._age(uid, 10 * 86400)
+        Uploads(self.db, self.parts, min_free=0)
+        self.assertFalse((self.parts / f"{uid}.part").exists())
 
 
 MB = 1024 * 1024
