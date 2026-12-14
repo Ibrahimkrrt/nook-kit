@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Segmented } from '../components/Segmented.jsx';
 
 export { createI18n } from './core.js';
@@ -13,7 +13,8 @@ export function I18nProvider({ i18n, children }) {
 export function useT() {
   const i18n = useContext(I18nContext);
   if (!i18n) throw new Error('useT must be used inside <I18nProvider i18n={createI18n(...)}>');
-  const locale = useSyncExternalStore(i18n.subscribe.bind(i18n), () => i18n.language());
+  const subscribe = useCallback((fn) => i18n.subscribe(fn), [i18n]);
+  const locale = useSyncExternalStore(subscribe, () => i18n.language());
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
