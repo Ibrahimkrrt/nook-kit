@@ -148,3 +148,14 @@ repetition). Placeholders: `say(persona, 'hello', { name })` fills `{name}`.
 - The mascot speaks; the UI doesn't. Buttons and labels stay plain ("Download", "Save", "Delete").
 - Errors: the mascot sets the mood ("Bleh. That tasted wrong."); the exact technical message goes in the sub-line.
 - Required keys: `poke`. Usual keys: `hello`, `working`/state names, `done`, `error`, `empty`, `offline`.
+
+## 7. Languages
+
+Apps that need more than one language use `@nook/kit/i18n`, which sits on `transvision-core` (an optional peer).
+
+- Install `transvision-core`, then build the store once: `createI18n({ messages, languages: ['en', 'fr'], fallback: 'en' })`.
+  `messages` is `{ [lang]: { [namespace]: { key: 'text' } } }`.
+- Wrap the app in `<I18nProvider i18n={i18n}>` and read strings with `const { t, locale } = useT()`.
+- Put `<LocaleSwitch />` in the shell header. The choice is saved under `nook.locale`.
+- Keys are always `namespace.key`. Messages use transvision's ICU-lite syntax: `{name}` and `{n, plural, one {# item} other {# items}}`.
+- A key missing in the current language falls back to the fallback language, never to a blank.

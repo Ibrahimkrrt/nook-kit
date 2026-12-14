@@ -1,6 +1,6 @@
 {
   "name": "@nook/kit",
-  "version": "1.8.3",
+  "version": "1.9.0",
   "description": "The Nook design system and bricks: tokens, components, motion, pixel mascots, Vite preset, Python back-end bricks and shared Claude Code skills.",
   "type": "module",
   "license": "UNLICENSED",
@@ -10,6 +10,7 @@
     "./icons": "./src/icons.js",
     "./styles.css": "./src/styles/index.css",
     "./vite": "./vite/preset.js",
+    "./i18n": "./src/i18n/index.jsx",
     "./package.json": "./package.json"
   },
   "files": [
@@ -31,7 +32,8 @@
   },
   "scripts": {
     "test": "cd py && python3 -m unittest discover -s tests",
-    "check": "d=$(mktemp -d) && NOOK_ROOT=$d NOOK_NO_INSTALL=1 bin/nook-new-app demo Demo >/dev/null && rm -rf $d && echo '\u2714 template scaffolds a valid app'"
+    "check": "d=$(mktemp -d) && NOOK_ROOT=$d NOOK_NO_INSTALL=1 bin/nook-new-app demo Demo >/dev/null && rm -rf $d && echo '✔ template scaffolds a valid app'",
+    "test:js": "node --test src/i18n/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.5",
@@ -44,6 +46,15 @@
     "motion": ">=12",
     "react": ">=19",
     "react-dom": ">=19",
-    "vite": ">=6"
+    "vite": ">=6",
+    "transvision-core": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "transvision-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "transvision-core": "file:../../transvision/projects/transvision-core"
   }
 }

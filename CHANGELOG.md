@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0 (2026-12-14)
+
+- `@nook/kit/i18n`: React adapter on `transvision-core` (optional peer): `createI18n`, `I18nProvider`, `useT`, `LocaleSwitch`.
+  Start language from the saved choice, then the browser, then a fallback. Not exported from the main entry.
+
 ## 1.8.3 (2026-12-06)
 
 - Dev proxy talks HTTPS to the Nook, which now has one HTTPS address.
